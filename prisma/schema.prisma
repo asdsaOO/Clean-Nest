@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // Lee la URL de conexión desde tu archivo .env
+}
+
+// -------------------------------------------------------------
+// 1. Entidades de Seguridad
+// -------------------------------------------------------------
+
+model User {
+  id                  Int      @id @default(autoincrement())
+  email               String   @unique
+  username            String   @unique
+  password            String // Hash de Bcrypt
+  fullName            String?
+  isActive            Boolean  @default(true)
+  isOnline            Boolean  @default(false)
+  roleId              Int?
+  avatar              String?
+  lastActivityAt      DateTime @default(now())
+  failedLoginAttempts Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  role Role? @relation(fields: [roleId], references: [id])
+  logs Log[]
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relación Muchos a Muchos con Permisos
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          Int         @id @default(autoincrement())
+  code        String      @unique // Clave para el guard: 'crear_usuarios'
+  name        String
+  description String?
+  icon        String?
+  parentCode  String? // Campo que almacena el 'code' del padre
+  createdAt   DateTime    @default(now())
+  parent      Permission? @relation("PermissionHierarchy", fields: [parentCode], references: [code])
+
+  // 'children' permite buscar todos los permisos hijos
+  children Permission[] @relation("PermissionHierarchy")
+
+  // Relación Muchos a Muchos con Roles
+  roles RolePermission[]
+}
+
+// Tabla de Unión (Explícita) para Roles y Permisos
+model RolePermission {
+  roleId       Int
+  permissionId Int
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId]) // Clave primaria compuesta
+}
+
+// -------------------------------------------------------------
+// 2. Entidad de Logs (Auditoría)
+// -------------------------------------------------------------
+
+model Log {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  action    String
+  method    String?
+  path      String?
+  ip        String?
+  extra     Json? // Datos extra (JSON)
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+// -------------------------------------------------------------
+// Entidad de Configuración del Sistema
+// -------------------------------------------------------------
+model SystemConfig {
+  id    Int    @id @default(autoincrement())
+  key   String @unique // Ej: 'password_policy_min_length', 'password_policy_require_special'
+  value String // El valor de la configuración. Se guardará como string (ej: '8', 'true', 'false')
+
+  // Opcional: descripción para la documentación
+  description String?
+
+  // Opcional: Tipo de dato esperado para validación en el backend (ej: 'number', 'boolean')
+  type String? @default("string")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
